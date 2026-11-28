@@ -220,31 +220,39 @@ async function askLlm(input, live) {
     user_question: input.question,
   }
 
-  // Call Gemini generateContent endpoint directly
-  const url = `${LLM_BASE_URL}/models/${LLM_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
-  const body = {
-    contents: [
-      { role: 'user', parts: [{ text: JSON.stringify(payload) }] }
-    ],
-    generationConfig: {
-      maxOutputTokens: 200,
-      temperature: 0.3,
-    },
-  };
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15000),
-  });
-
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Gemini API Error ${res.status}: ${err}`);
+  // Call Gemini generateContent endpoint with fallback models
+  const modelsToTry = [
+    LLM_MODEL, // primary model (may be unavailable)
+    'gemini-3.5-flash-lite',
+  ];
+  let answer;
+  for (const model of modelsToTry) {
+    const url = `${LLM_BASE_URL}/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
+      generationConfig: { maxOutputTokens: 200, temperature: 0.3 },
+    };
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) {
+        const err = await res.text();
+        if (res.status === 404 || res.status === 503) continue; // try next model
+        throw new Error(`Gemini API Error ${res.status}: ${err}`);
+      }
+      const data = await res.json();
+      answer = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (answer) break;
+    } catch (e) {
+      // network or other error, try next model
+      continue;
+    }
   }
-  const data = await res.json();
-  const answer = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-  if (!answer) throw new Error('Gemini empty response');
+  if (!answer) throw new Error('All Gemini model attempts failed');
   return answer;
 }
 
@@ -286,6 +294,7 @@ export default async function handler(req, res) {
   if (!input.question) {
     return res.status(400).json({ error: 'question is required' })
   }
+  console.log('GEMINI_API_KEY present:', !!process.env.GEMINI_API_KEY);
 
   // Fetch real-time live meteorological and AQI data
   const live = await fetchLiveWeatherAndAqi(input.city)
