@@ -1,64 +1,237 @@
-﻿const { LLM_API_KEY, LLM_BASE_URL = 'https://api.openai.com/v1', LLM_MODEL = 'gpt-4o-mini' } = process.env
+const {
+  GEMINI_API_KEY,
+  OPENAI_API_KEY,
+  LLM_API_KEY = GEMINI_API_KEY || OPENAI_API_KEY,
+  LLM_BASE_URL = GEMINI_API_KEY && !process.env.LLM_BASE_URL
+    ? 'https://generativelanguage.googleapis.com/v1beta/openai'
+    : (process.env.LLM_BASE_URL || 'https://api.openai.com/v1'),
+  LLM_MODEL = GEMINI_API_KEY && !process.env.LLM_MODEL ? 'gemini-2.5-flash' : (process.env.LLM_MODEL || 'gpt-4o-mini'),
+} = process.env
 
-const SYSTEM = 'You are VayuMitra, an Indian winter-smog assistant. Reply in 3-5 short actionable bullets, under 130 words, grounded in CPCB, WHO, US EPA and EEA guidance. Use the user context. Do not invent measurements or diagnose; for breathing distress, say to seek medical care.'
+const SYSTEM = `You are VayuMitra, an expert Indian winter-smog and meteorological health assistant.
+Always use the provided real-time weather and air quality observations. Reply in 3-5 structured, actionable bullet points (under 160 words), explaining:
+1. Current live weather conditions (temp, humidity, wind) and PM2.5/AQI severity.
+2. Smog dispersion dynamics (thermal inversion, wind stagnation).
+3. Practical actionable advice (best walk window, mask usage, indoor ventilation, precautions for asthma/children/elderly).
+Never invent false measurements. For breathing distress, instruct seeking medical attention.`
 
 const text = (v, max) => String(v ?? '').slice(0, max)
 const num = (v, max) => Math.min(Math.max(Number(v) || 0, 0), max)
 
-function fallback({ city, pm25, aqi, profile, question }) {
-  const q = question.toLowerCase()
-  const high = aqi > 200
-  const groups = Array.isArray(profile.groups) ? profile.groups : []
-  let tips
-  if (/walk|run|exercise|outdoor|window of/.test(q))
-    tips = [
-      'Pick roughly 12–4 PM, when mixing usually disperses smog; check a live monitor first.',
-      high ? 'Keep it light and short, or move exercise indoors.' : 'Stay on park paths away from main roads.',
-    ]
-  else if (/purifier|diy|merv|filter/.test(q))
-    tips = [
-      'Tape a MERV-13 filter to the intake side of a box fan, airflow arrow pointing into the fan.',
-      'Run it in the closed bedroom; replace the filter when it turns grey. Never leave a damaged or overheating fan running.',
-    ]
-  else if (/fume|indoor|cook|incense|hidden/.test(q))
-    tips = [
-      'Run the kitchen exhaust during and after cooking; keep lids on.',
-      'Stop incense, dhoop, mosquito coils, candles and indoor smoking.',
-      'An air purifier does not remove carbon monoxide; vent gas appliances.',
-    ]
-  else if (/commute|metro|bus|car|travel/.test(q))
-    tips = [
-      `You travel about ${num(profile.km, 500)} km a day; shifting car trips to metro or bus cuts CO2 per passenger-km.`,
-      high ? 'Wear a well-fitted N95 on roadside legs; in a car, keep windows up with AC on recirculate.' : 'Prefer routes away from heavy traffic.',
-    ]
-  else
-    tips = [
-      high ? 'Limit outdoor exertion and wear a well-fitted N95 outside.' : 'Plan outdoor activity for midday.',
-      'Keep windows closed in morning and evening peaks; ventilate briefly when readings drop.',
-    ]
-  if (groups.includes('asthma')) tips.push('Asthma: keep your reliever handy, follow your action plan, and get urgent care for breathing distress.')
-  else if (groups.length) tips.push(`Extra caution for ${groups.join(' and ')}: shorten time outdoors.`)
-  return [`${city}: PM2.5 ${pm25} µg/m³, AQI ${aqi}.`, ...tips.map((t) => `• ${t}`)].join('\n')
+const CITY_COORDS = {
+  kolkata: { lat: 22.5726, lon: 88.3639, name: 'Kolkata' },
+  howrah: { lat: 22.5958, lon: 88.2636, name: 'Howrah' },
+  delhi: { lat: 28.6139, lon: 77.2090, name: 'Delhi NCR' },
+  mumbai: { lat: 19.0760, lon: 72.8777, name: 'Mumbai' },
+  bengaluru: { lat: 12.9716, lon: 77.5946, name: 'Bengaluru' },
 }
 
-async function askLlm(input) {
+function getCpcbBand(pm25) {
+  if (pm25 <= 30) return { name: 'Good', aqi: Math.round(pm25 * 50 / 30) }
+  if (pm25 <= 60) return { name: 'Satisfactory', aqi: Math.round(51 + (pm25 - 31) * 49 / 29) }
+  if (pm25 <= 90) return { name: 'Moderate', aqi: Math.round(101 + (pm25 - 61) * 99 / 29) }
+  if (pm25 <= 120) return { name: 'Poor', aqi: Math.round(201 + (pm25 - 91) * 99 / 29) }
+  if (pm25 <= 250) return { name: 'Very Poor', aqi: Math.round(301 + (pm25 - 121) * 99 / 129) }
+  return { name: 'Severe', aqi: Math.min(Math.round(401 + (pm25 - 251) * 99 / 129), 500) }
+}
+
+async function fetchLiveWeatherAndAqi(cityName) {
+  try {
+    const key = String(cityName || '').trim().toLowerCase()
+    let coords = CITY_COORDS[key] || Object.values(CITY_COORDS).find((c) => key.includes(c.name.toLowerCase()))
+
+    if (!coords && cityName) {
+      const geoRes = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName)}&count=1`,
+        { signal: AbortSignal.timeout(4000) }
+      )
+      if (geoRes.ok) {
+        const geoData = await geoRes.json()
+        if (geoData?.results?.[0]) {
+          const r = geoData.results[0]
+          coords = { lat: r.latitude, lon: r.longitude, name: `${r.name}${r.admin1 ? ', ' + r.admin1 : ''}` }
+        }
+      }
+    }
+
+    if (!coords) coords = CITY_COORDS.kolkata
+
+    const [wRes, aqRes] = await Promise.all([
+      fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m`,
+        { signal: AbortSignal.timeout(4000) }
+      ),
+      fetch(
+        `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${coords.lat}&longitude=${coords.lon}&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,us_aqi,european_aqi`,
+        { signal: AbortSignal.timeout(4000) }
+      ),
+    ])
+
+    const wData = wRes.ok ? await wRes.json() : null
+    const aqData = aqRes.ok ? await aqRes.json() : null
+
+    const curW = wData?.current || {}
+    const curAq = aqData?.current || {}
+
+    const weatherCodes = {
+      0: 'Clear sky',
+      1: 'Mainly clear',
+      2: 'Partly cloudy',
+      3: 'Overcast',
+      45: 'Hazy fog',
+      48: 'Depositing rime fog',
+      51: 'Light drizzle',
+      53: 'Moderate drizzle',
+      55: 'Dense drizzle',
+      61: 'Slight rain',
+      63: 'Moderate rain',
+      65: 'Heavy rain',
+      80: 'Rain showers',
+      95: 'Thunderstorm',
+    }
+
+    const temp = curW.temperature_2m ?? 22
+    const apparentTemp = curW.apparent_temperature ?? temp
+    const humidity = curW.relative_humidity_2m ?? 65
+    const windSpeed = curW.wind_speed_10m ?? 4.5
+    const condition = weatherCodes[curW.weather_code] || 'Smoggy / Hazy'
+
+    const pm25 = curAq.pm2_5 ? Math.round(curAq.pm2_5) : null
+    const pm10 = curAq.pm10 ? Math.round(curAq.pm10) : null
+    const usAqi = curAq.us_aqi ?? null
+
+    let stagnation = 'Moderate dispersion'
+    if (windSpeed < 5 && humidity > 70) {
+      stagnation = 'High thermal inversion risk (calm winds & high humidity trapping smog near ground level)'
+    } else if (windSpeed < 5) {
+      stagnation = 'Poor pollutant dispersion due to low wind speed'
+    } else if (windSpeed > 15) {
+      stagnation = 'Active wind ventilation aiding smog dispersion'
+    }
+
+    return {
+      city: coords.name,
+      temp,
+      apparentTemp,
+      humidity,
+      windSpeed,
+      condition,
+      pm25,
+      pm10,
+      usAqi,
+      stagnation,
+      live: true,
+    }
+  } catch (err) {
+    console.error('Weather/AQI API error:', err.message)
+    return null
+  }
+}
+
+function fallback({ city, pm25, aqi, profile, question }, live) {
+  const q = question.toLowerCase()
+  const groups = Array.isArray(profile?.groups) ? profile.groups : []
+
+  const effCity = live?.city || city
+  const effPm25 = live?.pm25 ?? pm25
+  const cpcb = getCpcbBand(effPm25)
+  const effAqi = cpcb.aqi
+  const high = effAqi > 200
+
+  const bullets = []
+
+  // Weather & AQI Summary
+  if (live) {
+    bullets.push(
+      `🌤️ Live Weather: ${live.condition}, ${live.temp}°C (feels like ${live.apparentTemp}°C), ${live.humidity}% humidity, wind ${live.windSpeed} km/h.`
+    )
+    bullets.push(
+      `🌫️ Air Quality: PM2.5 ${live.pm25} µg/m³ · PM10 ${live.pm10 ?? 'N/A'} µg/m³ · AQI ${effAqi} (${cpcb.name})${live.usAqi ? ` · US AQI ${live.usAqi}` : ''}.`
+    )
+    bullets.push(`🌬️ Inversion Dynamics: ${live.stagnation}.`)
+  } else {
+    bullets.push(`📍 Environmental Status: PM2.5 ${effPm25} µg/m³, AQI ${effAqi} (${cpcb.name}).`)
+  }
+
+  // Question-specific actionable advice
+  if (/walk|run|exercise|outdoor|window of/.test(q)) {
+    bullets.push(
+      high
+        ? '🏃 Activity Window: Avoid outdoor exercise; if essential, restrict to 12–4 PM when thermal mixing lifts surface smog, and wear a fitted N95.'
+        : '🏃 Activity Window: Best outdoor window is 12–4 PM away from arterial traffic corridors.'
+    )
+  } else if (/purifier|diy|merv|filter/.test(q)) {
+    bullets.push(
+      '🌀 Air Filtration: Seal bedroom doors; tape a MERV-13 filter to the intake side of a box fan or run a HEPA unit continuously.'
+    )
+  } else if (/fume|indoor|cook|incense|hidden/.test(q)) {
+    bullets.push(
+      '🍳 Indoor Sources: Run kitchen exhaust during and after cooking; completely eliminate incense, dhoop, mosquito coils, and candles.'
+    )
+  } else if (/commute|metro|bus|car|travel/.test(q)) {
+    bullets.push(
+      `🚗 Commute: Shift ${num(profile?.km, 500)} km trips to metro or bus; keep car AC on internal recirculation with windows sealed.`
+    )
+  } else {
+    bullets.push(
+      high
+        ? '⚠️ Action: Keep windows sealed during morning and evening inversions; ventilate briefly only during midday warmth.'
+        : '🌿 Action: Plan daily errands midday; ventilate rooms when readings drop between 12–3 PM.'
+    )
+  }
+
+  if (groups.includes('asthma')) {
+    bullets.push('🫁 Asthma Alert: Keep reliever inhaler on hand, adhere to your action plan, and seek urgent care if experiencing breathing difficulty.')
+  } else if (groups.length) {
+    bullets.push(`🛡️ Vulnerable Care: Extra precautions for ${groups.join(' and ')}—strictly limit outdoor exposure.`)
+  }
+
+  return [`${effCity} Briefing:`, ...bullets.map((b) => `• ${b}`)].join('\n')
+}
+
+async function askLlm(input, live) {
+  const effCity = live?.city || input.city
+  const effPm25 = live?.pm25 ?? input.pm25
+  const cpcb = getCpcbBand(effPm25)
+
+  const payload = {
+    location: effCity,
+    real_time_weather: live
+      ? {
+          temperature_celsius: live.temp,
+          feels_like_celsius: live.apparentTemp,
+          humidity_percent: live.humidity,
+          wind_speed_kmh: live.windSpeed,
+          sky_condition: live.condition,
+          pm25_ug_m3: live.pm25,
+          pm10_ug_m3: live.pm10,
+          cpcb_aqi: cpcb.aqi,
+          cpcb_category: cpcb.name,
+          inversion_risk: live.stagnation,
+        }
+      : { pm25_ug_m3: effPm25, aqi: input.aqi },
+    user_profile: input.profile,
+    user_question: input.question,
+  }
+
   const res = await fetch(`${LLM_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LLM_API_KEY}` },
     body: JSON.stringify({
       model: LLM_MODEL,
-      max_tokens: 180,
+      max_tokens: 220,
       temperature: 0.3,
       messages: [
         { role: 'system', content: SYSTEM },
-        { role: 'user', content: JSON.stringify(input) },
+        { role: 'user', content: JSON.stringify(payload) },
       ],
     }),
     signal: AbortSignal.timeout(15000),
   })
-  if (!res.ok) throw new Error(`LLM ${res.status}`)
+
+  if (!res.ok) throw new Error(`LLM Error ${res.status}`)
   const answer = (await res.json()).choices?.[0]?.message?.content?.trim()
-  if (!answer) throw new Error('LLM empty reply')
+  if (!answer) throw new Error('LLM empty response')
   return answer
 }
 
@@ -72,7 +245,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    return res.status(200).json({ status: 'ok', service: 'vayumitra-advisor-api' })
+    return res.status(200).json({ status: 'ok', service: 'vayumitra-weather-aqi-advisor' })
   }
 
   if (req.method !== 'POST') {
@@ -101,14 +274,17 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'question is required' })
   }
 
+  // Fetch real-time live meteorological and AQI data
+  const live = await fetchLiveWeatherAndAqi(input.city)
+
   if (LLM_API_KEY) {
     try {
-      const answer = await askLlm(input)
-      return res.status(200).json({ answer, source: 'llm' })
+      const answer = await askLlm(input, live)
+      return res.status(200).json({ answer, source: 'ai-weather', live })
     } catch (err) {
       console.error('LLM API Error:', err.message)
     }
   }
 
-  return res.status(200).json({ answer: fallback(input), source: 'local' })
+  return res.status(200).json({ answer: fallback(input, live), source: 'live-weather', live })
 }

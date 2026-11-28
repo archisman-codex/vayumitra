@@ -17,6 +17,7 @@ const StippleGradient = stipple?.default ?? stipple?.StippleGradient
 
 const GROUPS = ['children', 'elderly', 'asthma']
 const PROMPTS = [
+  ['🌤️ Live Weather & AQI', 'Give me a detailed live weather and AQI update for today with health and smog precautions.'],
   ['Safe walk window', 'When is a safe window for an outdoor walk today?'],
   ['DIY purifier', 'How do I build a budget DIY air purifier?'],
   ['Hidden fumes', 'What hidden indoor fumes should I remove?'],
@@ -134,7 +135,17 @@ function Advisor({ context, chat, setChat }) {
         {chat.map((m, i) => (
           <div key={i} className={`max-w-[90%] rounded-lg p-3 text-sm whitespace-pre-wrap ${m.role === 'you' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted'}`}>
             {m.text}
-            {m.source && <div className="mt-1 text-xs text-muted-foreground">{m.source === 'llm' ? 'AI model' : 'Offline rules'}</div>}
+            {m.source && (
+              <div className="mt-1 text-xs text-muted-foreground">
+                {m.source === 'ai-weather'
+                  ? '✨ Gemini / AI Weather Intelligence'
+                  : m.source === 'live-weather'
+                    ? '📡 Live Meteorological Station'
+                    : m.source === 'llm'
+                      ? 'AI model'
+                      : 'Offline rules'}
+              </div>
+            )}
           </div>
         ))}
         {busy && <p className="text-sm text-muted-foreground">Thinking…</p>}
