@@ -290,12 +290,12 @@ export default async function handler(req, res) {
   // Fetch real-time live meteorological and AQI data
   const live = await fetchLiveWeatherAndAqi(input.city)
 
-  if (LLM_API_KEY) {
+  if (GEMINI_API_KEY) {
     try {
       const answer = await askLlm(input, live)
       return res.status(200).json({ answer, source: 'ai-weather', live })
     } catch (err) {
-      console.error('LLM API Error:', err.message)
+      console.error('Gemini API Error:', err.message)
     }
   }
 
