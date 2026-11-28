@@ -23,7 +23,7 @@ const PROMPTS = [
   ['Hidden fumes', 'What hidden indoor fumes should I remove?'],
   ['Commute impact', 'How does my commute affect pollution and what should I change?'],
 ]
-const field = 'h-9 w-full rounded-md border border-input bg-card px-2 text-sm'
+const field = 'h-9 w-full rounded-lg border border-border/60 bg-white/50 dark:bg-stone-900/40 backdrop-blur-md px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50'
 
 function toAqi(pm25) {
   const band = AQI_BANDS.find((b) => pm25 <= b.c[1]) ?? AQI_BANDS.at(-1)
@@ -65,10 +65,10 @@ function usePersisted(key, initial) {
 
 function Glass({ title, children, className = '' }) {
   return (
-    <Card className={`min-w-0 gap-4 border-slate-200 bg-white/80 py-5 backdrop-blur-md dark:border-white/10 dark:bg-slate-900/75 ${className}`}>
+    <Card className={`min-w-0 gap-4 rounded-2xl border border-white/25 bg-white/40 py-5 shadow-[0_8px_32px_0_rgba(0,0,0,0.1)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/12 dark:bg-stone-900/35 dark:shadow-[0_8px_32px_0_rgba(0,0,0,0.45)] ${className}`}>
       {title && (
         <CardHeader className="px-5">
-          <CardTitle>{title}</CardTitle>
+          <CardTitle className="tracking-tight">{title}</CardTitle>
         </CardHeader>
       )}
       <CardContent className="space-y-3 px-5">{children}</CardContent>
@@ -83,10 +83,10 @@ function Chart({ data, lines = [], unit }) {
         <CartesianGrid vertical={false} stroke="var(--border)" />
         <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} height={48} angle={data.length > 4 ? -30 : 0} textAnchor={data.length > 4 ? 'end' : 'middle'} />
         <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} domain={[0, (max) => Math.ceil(Math.max(max, ...lines.map((l) => l.y)) * 1.1)]} />
-        <Tooltip cursor={{ fill: 'var(--border)' }} formatter={(v) => [`${v} ${unit}`, '']} separator="" contentStyle={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8 }} />
+        <Tooltip cursor={{ fill: 'var(--border)' }} formatter={(v) => [`${v} ${unit}`, '']} separator="" contentStyle={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, backdropFilter: 'blur(16px)' }} />
         <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={56} isAnimationActive={false}>
           {data.map((d) => (
-            <Cell key={d.name} fill={d.muted ? '#64748b' : '#0d9488'} />
+            <Cell key={d.name} fill={d.muted ? '#78716c' : '#d97706'} />
           ))}
         </Bar>
         {lines.map((l) => (
@@ -133,7 +133,7 @@ function Advisor({ context, chat, setChat }) {
       <div className="h-80 space-y-3 overflow-y-auto" aria-live="polite">
         {!chat.length && <p className="text-sm text-muted-foreground">Ask about today's air, your home or your commute.</p>}
         {chat.map((m, i) => (
-          <div key={i} className={`max-w-[90%] rounded-lg p-3 text-sm whitespace-pre-wrap ${m.role === 'you' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted'}`}>
+          <div key={i} className={`max-w-[90%] rounded-xl p-3.5 text-sm whitespace-pre-wrap shadow-sm ${m.role === 'you' ? 'ml-auto bg-primary text-primary-foreground font-medium shadow-md' : 'border border-white/20 bg-white/50 backdrop-blur-xl dark:border-white/10 dark:bg-stone-800/40 text-foreground'}`}>
             {m.text}
             {m.source && (
               <div className="mt-1 text-xs text-muted-foreground">
@@ -330,24 +330,24 @@ export default function App() {
     <div className="relative min-h-screen">
       <div className="pointer-events-none fixed inset-0 -z-0" aria-hidden="true">
         {StippleGradient ? (
-          <StippleGradient className="h-full w-full" colors={tone.colors} backgroundColor={dark ? '#020617' : '#f8fafc'} interactive={false} paused={window.matchMedia('(prefers-reduced-motion: reduce)').matches} />
+          <StippleGradient className="h-full w-full" colors={tone.colors} backgroundColor={dark ? '#0c0a09' : '#fbf9f5'} interactive={false} paused={window.matchMedia('(prefers-reduced-motion: reduce)').matches} />
         ) : (
           <div className="h-full w-full opacity-60 transition-all" style={{ background: `radial-gradient(at 0% 0%, ${tone.colors[0]}, transparent 60%), radial-gradient(at 100% 100%, ${tone.colors[1]}, transparent 60%)` }} />
         )}
-        <div className="absolute inset-0 bg-slate-50/60 dark:bg-slate-950/60" />
+        <div className="absolute inset-0 bg-stone-50/50 dark:bg-stone-950/70" />
       </div>
 
       <header className="relative z-10 mx-auto max-w-5xl p-4 flex items-center justify-between gap-3">
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <Wind className="text-primary" /> VayuMitra
         </h1>
-        <Button variant="outline" size="icon" onClick={() => setDark(!dark)} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
+        <Button variant="outline" size="icon" className="rounded-xl border border-white/20 bg-white/40 dark:border-white/10 dark:bg-stone-900/40 backdrop-blur-xl shadow-xs" onClick={() => setDark(!dark)} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
           {dark ? <Sun /> : <Moon />}
         </Button>
       </header>
       <ScrollExpand className="z-10" src="/hero.jpg" alt="Factory chimneys at dusk with a skull-shaped smoke cloud" title="Breathe smarter" scrollHint="Scroll" startWidth={86} mediaZoom={1} overlayScrim={0.8} scrollDistance={0.8} useWindowScroll>
         <h2 className="text-3xl font-bold text-white drop-shadow-lg sm:text-5xl">{city}: AQI {band.aqi} · {band.name}</h2>
-        <p className="mt-3 rounded-lg bg-slate-950/60 px-3 py-1 text-white">PM2.5 {pm25} µg/m³. Plan your day, home and commute below.</p>
+        <p className="mt-3 rounded-xl border border-white/20 bg-stone-950/60 backdrop-blur-xl px-4 py-1.5 text-white shadow-lg">PM2.5 {pm25} µg/m³. Plan your day, home and commute below.</p>
       </ScrollExpand>
 
       <main className="relative z-10 mx-auto max-w-5xl space-y-4 p-4">
@@ -403,7 +403,7 @@ export default function App() {
         </Glass>
 
         <Tabs defaultValue="advisor">
-          <TabsList className="grid h-auto! w-full grid-cols-2 sm:grid-cols-4">
+          <TabsList className="grid h-auto! w-full grid-cols-2 sm:grid-cols-4 rounded-2xl border border-white/20 bg-white/30 dark:border-white/10 dark:bg-stone-900/35 backdrop-blur-2xl p-1.5 shadow-[0_4px_24px_0_rgba(0,0,0,0.15)]">
             <TabsTrigger value="advisor"><Bot /> AI Advisor</TabsTrigger>
             <TabsTrigger value="routines"><CalendarClock /> Daily Routines</TabsTrigger>
             <TabsTrigger value="indoor"><House /> Indoor Hacks</TabsTrigger>
