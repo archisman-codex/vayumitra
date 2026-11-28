@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: "en-US"
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  sequence_diagrams: true
+
+  auto_review:
+    enabled: true
+    branches:
+      - "main"
+
+  path_filters:
+    - "!**/node_modules/**"
+    - "!**/dist/**"
+    - "!**/*lock.json"
+    - "!**/*.min.js"
+
+  path_instructions:
+    - path: "client/**/*"
+      instructions: |
+        Verify React 19 and Tailwind CSS conventions. Ensure UI components handle responsive layouts and accessibility properly.
+    - path: "api/**/*"
+      instructions: |
+        Ensure Vercel serverless functions properly validate HTTP methods (POST), handle input parsing safely, and maintain resilient fallback mechanisms.
+
+chat:
+  enabled: true
