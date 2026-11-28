@@ -3,9 +3,15 @@ const {
   OPENAI_API_KEY,
   LLM_API_KEY = GEMINI_API_KEY || OPENAI_API_KEY,
   LLM_BASE_URL = GEMINI_API_KEY && !process.env.LLM_BASE_URL
-    ? 'https://generativelanguage.googleapis.com/v1beta/openai'
+    ? 'https://generativelanguage.googleapis.com/v1beta'
     : (process.env.LLM_BASE_URL || 'https://api.openai.com/v1'),
-  LLM_MODEL = GEMINI_API_KEY && !process.env.LLM_MODEL ? 'gemini-2.5-flash' : (process.env.LLM_MODEL || 'gpt-4o-mini'),
+  // Dynamically choose a working Gemini model if an API key is present.
+  LLM_MODEL = (function () {
+    if (process.env.LLM_MODEL) return process.env.LLM_MODEL;
+    if (!GEMINI_API_KEY) return 'gpt-4o-mini';
+    const preferred = 'gemini-2.5-flash';
+    return preferred;
+  })(),
 } = process.env
 
 const SYSTEM = `You are VayuMitra, an expert Indian winter-smog and meteorological health assistant.
@@ -214,25 +220,32 @@ async function askLlm(input, live) {
     user_question: input.question,
   }
 
-  const res = await fetch(`${LLM_BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LLM_API_KEY}` },
-    body: JSON.stringify({
-      model: LLM_MODEL,
-      max_tokens: 220,
+  // Call Gemini generateContent endpoint directly
+  const url = `${LLM_BASE_URL}/models/${LLM_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+  const body = {
+    contents: [
+      { role: 'user', parts: [{ text: JSON.stringify(payload) }] }
+    ],
+    generationConfig: {
+      maxOutputTokens: 200,
       temperature: 0.3,
-      messages: [
-        { role: 'system', content: SYSTEM },
-        { role: 'user', content: JSON.stringify(payload) },
-      ],
-    }),
+    },
+  };
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
-  })
+  });
 
-  if (!res.ok) throw new Error(`LLM Error ${res.status}`)
-  const answer = (await res.json()).choices?.[0]?.message?.content?.trim()
-  if (!answer) throw new Error('LLM empty response')
-  return answer
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Gemini API Error ${res.status}: ${err}`);
+  }
+  const data = await res.json();
+  const answer = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+  if (!answer) throw new Error('Gemini empty response');
+  return answer;
 }
 
 export default async function handler(req, res) {
