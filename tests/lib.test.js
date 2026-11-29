@@ -73,6 +73,7 @@ describe('askAi', () => {
   })
 
   it('tries the second Gemini model when the first fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(reply({}, 503))
@@ -110,6 +111,18 @@ describe('weather client', () => {
     await getLive('kolkata')
     expect(fetchImpl).toHaveBeenCalledTimes(2)
     time = 6 * 60 * 1000
+    await getLive('kolkata')
+    expect(fetchImpl).toHaveBeenCalledTimes(4)
+  })
+
+  it('keeps air quality when the forecast service times out, and retries later', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fetchImpl = vi.fn(async (url) => {
+      if (!url.includes('air-quality')) throw new DOMException('slow', 'TimeoutError')
+      return reply({ current: { pm2_5: 26.8 } })
+    })
+    const getLive = createWeatherClient({ fetchImpl })
+    expect(await getLive('kolkata')).toMatchObject({ pm25: 27, temp: null })
     await getLive('kolkata')
     expect(fetchImpl).toHaveBeenCalledTimes(4)
   })

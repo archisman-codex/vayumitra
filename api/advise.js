@@ -57,6 +57,7 @@ export function createHandler({
     try {
       const answer = await askAi(env, input, live, fetchImpl)
       if (answer) return res.status(200).json({ answer, source: 'ai', live })
+      console.warn('AI not configured: set GEMINI_API_KEY or LLM_API_KEY for this environment')
     } catch (err) {
       console.error('AI request failed:', err.message)
     }
