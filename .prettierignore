@@ -1,0 +1,6 @@
+dist
+coverage
+package-lock.json
+client/src/components/ScrollExpand.*
+client/src/components/ui
+.coderabbit.yaml

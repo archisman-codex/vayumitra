@@ -1,12 +1,3 @@
-export const AQI_BANDS = [
-  { name: 'Good', c: [0, 30], i: [0, 50], tone: 'good' },
-  { name: 'Satisfactory', c: [31, 60], i: [51, 100], tone: 'good' },
-  { name: 'Moderate', c: [61, 90], i: [101, 200], tone: 'mid' },
-  { name: 'Poor', c: [91, 120], i: [201, 300], tone: 'mid' },
-  { name: 'Very Poor', c: [121, 250], i: [301, 400], tone: 'bad' },
-  { name: 'Severe', c: [251, 380], i: [401, 500], tone: 'bad' },
-]
-
 export const TONES = {
   good: { colors: ['#10b981', '#14b8a6'], text: 'text-emerald-700 dark:text-emerald-300' },
   mid: { colors: ['#f59e0b', '#f97316'], text: 'text-amber-700 dark:text-amber-300' },
@@ -26,12 +17,48 @@ export const GUIDELINES = { who: 15, naaqs: 60 }
 export const IAQ = {
   openFactor: 0.92,
   hacks: [
-    { id: 'seal', label: 'Seal windows at peak smog', note: '≈58% of outdoor gets in', factor: 0.58, type: 'seal' },
-    { id: 'hepa', label: 'HEPA purifier', note: '≈75% cut in a closed room', factor: 0.25, type: 'filter' },
-    { id: 'diy', label: 'DIY MERV-13 box fan', note: '≈56% cut in a large room', factor: 0.44, type: 'filter' },
-    { id: 'ac', label: 'AC on recirculate', note: '≈38% cut with a good filter', factor: 0.62, type: 'filter' },
-    { id: 'exhaust', label: 'Kitchen exhaust while cooking', note: 'removes ≈22 µg/m³ source', add: 22, type: 'source' },
-    { id: 'incense', label: 'Zero incense or candles', note: 'removes ≈15 µg/m³ source', add: 15, type: 'source' },
+    {
+      id: 'seal',
+      label: 'Seal windows at peak smog',
+      note: '≈58% of outdoor gets in',
+      factor: 0.58,
+      type: 'seal',
+    },
+    {
+      id: 'hepa',
+      label: 'HEPA purifier',
+      note: '≈75% cut in a closed room',
+      factor: 0.25,
+      type: 'filter',
+    },
+    {
+      id: 'diy',
+      label: 'DIY MERV-13 box fan',
+      note: '≈56% cut in a large room',
+      factor: 0.44,
+      type: 'filter',
+    },
+    {
+      id: 'ac',
+      label: 'AC on recirculate',
+      note: '≈38% cut with a good filter',
+      factor: 0.62,
+      type: 'filter',
+    },
+    {
+      id: 'exhaust',
+      label: 'Kitchen exhaust while cooking',
+      note: 'removes ≈22 µg/m³ source',
+      add: 22,
+      type: 'source',
+    },
+    {
+      id: 'incense',
+      label: 'Zero incense or candles',
+      note: 'removes ≈15 µg/m³ source',
+      add: 15,
+      type: 'source',
+    },
   ],
 }
 
@@ -46,3 +73,8 @@ export const TRANSPORT = [
   { id: 'rail', name: 'Metro / rail', g: 33 },
   { id: 'active', name: 'Cycle / walk', g: 0 },
 ]
+
+export const SENSITIVE_GROUPS = ['children', 'elderly', 'asthma']
+
+export const FIELD_CLASS =
+  'h-9 w-full rounded-lg border border-border/60 bg-white/50 dark:bg-stone-900/40 backdrop-blur-md px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50'
